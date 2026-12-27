@@ -1,32 +1,16 @@
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { DatabaseSync } from "node:sqlite";
+import restaurantsData from "../data/twiggy_genie_v1/restaurants.json" with { type: "json" };
+import dishesData from "../data/twiggy_genie_v1/dishes.json" with { type: "json" };
+import intentsData from "../data/twiggy_genie_v1/intents.json" with { type: "json" };
 import type { Dish, EvalIntent, Restaurant } from "./types.ts";
 
-const MODULE_DIR = path.dirname(fileURLToPath(import.meta.url));
 const IS_SERVERLESS = Boolean(process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME);
-
-function resolveDatasetDir(): string {
-  const candidates = [
-    path.resolve(process.cwd(), "data", "twiggy_genie_v1"),
-    path.resolve(MODULE_DIR, "..", "data", "twiggy_genie_v1"),
-    path.resolve(MODULE_DIR, "data", "twiggy_genie_v1"),
-  ];
-  for (const dir of candidates) {
-    if (fs.existsSync(path.join(dir, "restaurants.json"))) {
-      return dir;
-    }
-  }
-  return candidates[0];
-}
-
-const DATASET_DIR = resolveDatasetDir();
 const DATA_DIR = IS_SERVERLESS ? "/tmp" : path.resolve(process.cwd(), "data");
 const DB_PATH = path.join(DATA_DIR, "twiggy.sqlite");
 
 let dbInstance: DatabaseSync | null = null;
-let cachedIntents: EvalIntent[] | null = null;
 
 function openWritableDb(): DatabaseSync {
   const candidates = IS_SERVERLESS
@@ -202,15 +186,8 @@ function seedDatasetIfEmpty(db: DatabaseSync): void {
     return;
   }
 
-  const restaurantsPath = path.join(DATASET_DIR, "restaurants.json");
-  const dishesPath = path.join(DATASET_DIR, "dishes.json");
-
-  if (!fs.existsSync(restaurantsPath) || !fs.existsSync(dishesPath)) {
-    throw new Error(`Dataset files not found at ${DATASET_DIR}. Ensure twiggy_genie_v1 is extracted.`);
-  }
-
-  const restaurants = JSON.parse(fs.readFileSync(restaurantsPath, "utf8")) as Restaurant[];
-  const dishes = JSON.parse(fs.readFileSync(dishesPath, "utf8")) as Dish[];
+  const restaurants = restaurantsData as Restaurant[];
+  const dishes = dishesData as Dish[];
 
   const insertRestaurant = db.prepare(`
     INSERT OR REPLACE INTO restaurants (id, name, city, cuisine, description, lat, lng, rating, open_hours, is_open, price_band)
@@ -263,9 +240,5 @@ function seedDatasetIfEmpty(db: DatabaseSync): void {
 }
 
 export function getDatasetIntents(): EvalIntent[] {
-  if (cachedIntents) return cachedIntents;
-  const intentsPath = path.join(DATASET_DIR, "intents.json");
-  if (!fs.existsSync(intentsPath)) return [];
-  cachedIntents = JSON.parse(fs.readFileSync(intentsPath, "utf8")) as EvalIntent[];
-  return cachedIntents;
+  return intentsData as EvalIntent[];
 }
